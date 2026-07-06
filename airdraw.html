@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AirDraw</title>
+  <style>
+    :root {
+      --bg: #0e141b;
+      --panel: rgba(14, 20, 27, 0.82);
+      --panel-border: rgba(255, 255, 255, 0.08);
+      --text: #f3f6f9;
+      --muted: #aab7c4;
+      --accent: #4fd1c5;
+      --accent-2: #f6ad55;
+      --danger: #fc8181;
+      --shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+      --grid: rgba(255, 255, 255, 0.035);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Georgia, "Times New Roman", serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(79, 209, 197, 0.14), transparent 30%),
+        radial-gradient(circle at top right, rgba(246, 173, 85, 0.14), transparent 28%),
+        linear-gradient(135deg, #091017 0%, #0e141b 52%, #111c26 100%);
+      overflow: hidden;
+    }
+
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 26px 26px;
+      mask-image: radial-gradient(circle at center, black, transparent 78%);
+      pointer-events: none;
+    }
+
+    .app {
+      position: relative;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 18px;
+      width: 100vw;
+      height: 100vh;
+      padding: 18px;
+    }
+
+    .panel,
+    .stage {
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      backdrop-filter: blur(18px);
+      border-radius: 24px;
+      box-shadow: var(--shadow);
+    }
+
+    .panel {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      overflow: auto;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(2rem, 3vw, 2.8rem);
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      font-weight: 700;
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.25em;
+      font-size: 0.72rem;
+      color: var(--accent);
+    }
+
+    .lede,
+    .hint,
+    .status-line {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+      font-size: 0.96rem;
+    }
+
+    .group {
+      padding: 16px;
+      border-radius: 18px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .group-title {
+      margin: 0 0 12px;
+      font-size: 0.82rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .toolbar,
+    .swatches,
+    .range-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button,
+    input[type="color"] {
+      appearance: none;
+      border: 0;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      padding: 11px 15px;
+      font: inherit;
+      cursor: pointer;
+      transition: transform 140ms ease, background 140ms ease, opacity 140ms ease;
+    }
+
+    button:hover,
+    input[type="color"]:hover {
+      transform: translateY(-1px);
+      background: rgba(255, 255, 255, 0.13);
+    }
+
+    button.active {
+      background: linear-gradient(135deg, var(--accent), #2c7a7b);
+      color: #071015;
+      font-weight: 700;
+    }
+
+    button.warn {
+      background: rgba(252, 129, 129, 0.14);
+      color: #ffd7d7;
+    }
+
+    .swatch {
+      width: 34px;
+      height: 34px;
+      padding: 0;
+      border: 2px solid rgba(255, 255, 255, 0.22);
+    }
+
+    .swatch.active {
+      transform: scale(1.06);
+      border-color: white;
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08);
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .range-row span,
+    .metric {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.05);
+      font-size: 0.92rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--danger);
+      box-shadow: 0 0 16px currentColor;
+    }
+
+    .dot.live {
+      background: var(--accent);
+    }
+
+    .dot.demo {
+      background: var(--accent-2);
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .metric-card {
+      padding: 12px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.04);
+    }
+
+    .metric-card strong {
+      display: block;
+      font-size: 1.05rem;
+      margin-top: 5px;
+    }
+
+    .stage {
+      position: relative;
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    video,
+    canvas,
+    .overlay {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    #video {
+      transform: scaleX(-1);
+      opacity: 0.34;
+      filter: saturate(0.8) contrast(1.08);
+    }
+
+    #drawCanvas,
+    #guideCanvas {
+      transform: scaleX(-1);
+    }
+
+    .overlay {
+      pointer-events: none;
+      padding: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .overlay-chip {
+      max-width: min(420px, 48vw);
+      padding: 12px 14px;
+      border-radius: 18px;
+      background: rgba(4, 9, 14, 0.56);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      line-height: 1.45;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .footer-note {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    a {
+      color: var(--accent);
+    }
+
+    @media (max-width: 980px) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+        height: auto;
+        min-height: 100vh;
+      }
+
+      .stage {
+        min-height: 60vh;
+      }
+
+      .overlay {
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .overlay-chip {
+        max-width: 100%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="panel">
+      <div>
+        <p class="eyebrow">Gesture Sketchpad</p>
+        <h1>AirDraw</h1>
+        <p class="lede">
+          Draw in mid-air with your index finger. Pinch thumb + index to paint, open your hand to pause,
+          and switch to mouse or touch anytime.
+        </p>
+      </div>
+
+      <div class="group">
+        <p class="group-title">Session</p>
+        <div class="toolbar">
+          <button id="startCameraBtn">Start Camera</button>
+          <button id="stopCameraBtn">Stop Camera</button>
+          <button id="clearBtn" class="warn">Clear</button>
+          <button id="saveBtn">Save PNG</button>
+        </div>
+        <p class="hint">
+          Camera mode uses MediaPipe Hands from a CDN. Mouse and touch drawing work even without hand tracking.
+        </p>
+      </div>
+
+      <div class="group">
+        <p class="group-title">Mode</p>
+        <div class="toolbar">
+          <button id="modeAutoBtn" class="active">Auto Gesture</button>
+          <button id="modeManualBtn">Manual Draw</button>
+          <button id="toggleMirrorBtn" class="active">Mirror View</button>
+        </div>
+        <p class="status-line" id="modeDescription">
+          Auto Gesture uses a pointing index finger to decide when drawing is active.
+        </p>
+      </div>
+
+      <div class="group">
+        <p class="group-title">Brush</p>
+        <div class="swatches" id="swatches"></div>
+        <div class="range-row">
+          <span>Size</span>
+          <input id="sizeInput" type="range" min="2" max="36" value="6" />
+          <span id="sizeValue">6 px</span>
+        </div>
+        <div class="range-row">
+          <span>Smoothing</span>
+          <input id="smoothInput" type="range" min="0" max="0.95" step="0.05" value="0.7" />
+          <span id="smoothValue">0.70</span>
+        </div>
+        <div class="toolbar">
+          <input id="colorPicker" type="color" value="#4fd1c5" aria-label="Custom color" />
+        </div>
+      </div>
+
+      <div class="group">
+        <p class="group-title">Status</p>
+        <div class="status-pill">
+          <span class="dot" id="statusDot"></span>
+          <span id="statusText">Idle: camera not started</span>
+        </div>
+        <div class="metrics">
+          <div class="metric-card">
+            <span class="metric">Input</span>
+            <strong id="inputValue">Mouse/Touch</strong>
+          </div>
+          <div class="metric-card">
+            <span class="metric">Draw State</span>
+            <strong id="drawStateValue">Paused</strong>
+          </div>
+          <div class="metric-card">
+            <span class="metric">Tracked Hand</span>
+            <strong id="handValue">None</strong>
+          </div>
+          <div class="metric-card">
+            <span class="metric">Pinch Distance</span>
+            <strong id="pinchValue">-</strong>
+          </div>
+        </div>
+      </div>
+
+      <p class="footer-note">
+        Tip: if camera access is blocked, the app still behaves like a polished drawing canvas. Open this file in a browser, allow camera access, and start sketching.
+      </p>
+    </aside>
+
+    <main class="stage">
+      <video id="video" autoplay playsinline muted></video>
+      <canvas id="drawCanvas"></canvas>
+      <canvas id="guideCanvas"></canvas>
+      <div class="overlay">
+        <div class="overlay-chip" id="overlayInfo">
+          Waiting to start. Press <strong>Start Camera</strong> for gesture drawing, or draw directly with your mouse or finger.
+        </div>
+        <div class="overlay-chip">
+          Gesture controls: <strong>point index finger = draw</strong>, <strong>pinch on palette = pick color</strong>, <strong>peace sign = toggle eraser</strong>, <strong>open palm hold = clear</strong>.
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+  <script>
+    const video = document.getElementById("video");
+    const drawCanvas = document.getElementById("drawCanvas");
+    const guideCanvas = document.getElementById("guideCanvas");
+    const drawCtx = drawCanvas.getContext("2d");
+    const guideCtx = guideCanvas.getContext("2d");
+
+    const startCameraBtn = document.getElementById("startCameraBtn");
+    const stopCameraBtn = document.getElementById("stopCameraBtn");
+    const clearBtn = document.getElementById("clearBtn");
+    const saveBtn = document.getElementById("saveBtn");
+    const modeAutoBtn = document.getElementById("modeAutoBtn");
+    const modeManualBtn = document.getElementById("modeManualBtn");
+    const toggleMirrorBtn = document.getElementById("toggleMirrorBtn");
+    const sizeInput = document.getElementById("sizeInput");
+    const sizeValue = document.getElementById("sizeValue");
+    const smoothInput = document.getElementById("smoothInput");
+    const smoothValue = document.getElementById("smoothValue");
+    const colorPicker = document.getElementById("colorPicker");
+    const statusDot = document.getElementById("statusDot");
+    const statusText = document.getElementById("statusText");
+    const inputValue = document.getElementById("inputValue");
+    const drawStateValue = document.getElementById("drawStateValue");
+    const handValue = document.getElementById("handValue");
+    const pinchValue = document.getElementById("pinchValue");
+    const modeDescription = document.getElementById("modeDescription");
+    const overlayInfo = document.getElementById("overlayInfo");
+    const swatches = document.getElementById("swatches");
+
+    const palette = ["#4fd1c5", "#f6ad55", "#fc8181", "#f6e05e", "#90cdf4", "#f687b3", "#ffffff"];
+    const state = {
+      color: palette[0],
+      brushSize: Number(sizeInput.value),
+      smoothing: Number(smoothInput.value),
+      eraserMode: false,
+      mirrored: true,
+      manualMode: false,
+      cameraStream: null,
+      cameraController: null,
+      hands: null,
+      prevPoint: null,
+      pointerDown: false,
+      isDrawingGesture: false,
+      currentHandedness: null,
+      clearHoldFrames: 0,
+      eraserHoldFrames: 0,
+      gestureCooldownFrames: 0,
+      pinchSelectThreshold: 0.07,
+      hoverPaletteIndex: -1,
+      palettePinchLatched: false
+    };
+
+    function resizeCanvases() {
+      const rect = drawCanvas.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+
+      [drawCanvas, guideCanvas].forEach((canvas) => {
+        canvas.width = Math.floor(rect.width * dpr);
+        canvas.height = Math.floor(rect.height * dpr);
+        const ctx = canvas.getContext("2d");
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+      });
+    }
+
+    function setStatus(kind, message) {
+      statusText.textContent = message;
+      statusDot.className = "dot";
+      if (kind === "live") statusDot.classList.add("live");
+      if (kind === "demo") statusDot.classList.add("demo");
+    }
+
+    function setModeButtons() {
+      modeAutoBtn.classList.toggle("active", !state.manualMode);
+      modeManualBtn.classList.toggle("active", state.manualMode);
+      toggleMirrorBtn.classList.toggle("active", state.mirrored);
+      const transform = state.mirrored ? "scaleX(-1)" : "scaleX(1)";
+      video.style.transform = transform;
+      drawCanvas.style.transform = transform;
+      guideCanvas.style.transform = transform;
+    }
+
+    function setBrushColor(color) {
+      state.color = color;
+      colorPicker.value = color;
+      [...swatches.children].forEach((button) => {
+        button.classList.toggle("active", button.dataset.color === color);
+      });
+    }
+
+    function renderSwatches() {
+      palette.forEach((color) => {
+        const button = document.createElement("button");
+        button.className = "swatch";
+        button.dataset.color = color;
+        button.style.background = color;
+        button.title = color;
+        button.addEventListener("click", () => setBrushColor(color));
+        swatches.appendChild(button);
+      });
+      setBrushColor(state.color);
+    }
+
+    function toCanvasPoint(normX, normY) {
+      const x = normX * drawCanvas.clientWidth;
+      const y = normY * drawCanvas.clientHeight;
+      return { x, y };
+    }
+
+    function getPaletteLayout() {
+      const count = palette.length;
+      const size = Math.max(28, Math.min(40, drawCanvas.clientWidth * 0.038));
+      const gap = 12;
+      const totalWidth = count * size + (count - 1) * gap;
+      const startX = (drawCanvas.clientWidth - totalWidth) / 2;
+      const y = 26;
+      return palette.map((color, index) => ({
+        color,
+        x: startX + index * (size + gap),
+        y,
+        size
+      }));
+    }
+
+    function findPaletteHit(point) {
+      const items = getPaletteLayout();
+      const hitIndex = items.findIndex((item) =>
+        point.x >= item.x &&
+        point.x <= item.x + item.size &&
+        point.y >= item.y &&
+        point.y <= item.y + item.size
+      );
+      return { items, hitIndex };
+    }
+
+    function smoothPoint(nextPoint) {
+      if (!state.prevPoint) return nextPoint;
+      const a = state.smoothing;
+      return {
+        x: state.prevPoint.x * a + nextPoint.x * (1 - a),
+        y: state.prevPoint.y * a + nextPoint.y * (1 - a)
+      };
+    }
+
+    function drawStroke(point) {
+      const smoothed = smoothPoint(point);
+      drawCtx.save();
+      drawCtx.globalCompositeOperation = state.eraserMode ? "destination-out" : "source-over";
+      drawCtx.strokeStyle = state.eraserMode ? "rgba(0,0,0,1)" : state.color;
+      drawCtx.lineWidth = state.eraserMode ? state.brushSize * 2.2 : state.brushSize;
+      drawCtx.beginPath();
+      if (state.prevPoint) {
+        drawCtx.moveTo(state.prevPoint.x, state.prevPoint.y);
+        drawCtx.lineTo(smoothed.x, smoothed.y);
+      } else {
+        drawCtx.moveTo(smoothed.x, smoothed.y);
+        drawCtx.lineTo(smoothed.x + 0.01, smoothed.y + 0.01);
+      }
+      drawCtx.stroke();
+      drawCtx.restore();
+      state.prevPoint = smoothed;
+    }
+
+    function resetStroke() {
+      state.prevPoint = null;
+    }
+
+    function distance(a, b) {
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      return Math.hypot(dx, dy);
+    }
+
+    function isFingerExtended(landmarks, tipIndex, pipIndex) {
+      return landmarks[tipIndex].y < landmarks[pipIndex].y;
+    }
+
+    function getGestureFlags(landmarks, handednessLabel, pinch) {
+      const indexExtended = isFingerExtended(landmarks, 8, 6);
+      const middleExtended = isFingerExtended(landmarks, 12, 10);
+      const ringExtended = isFingerExtended(landmarks, 16, 14);
+      const pinkyExtended = isFingerExtended(landmarks, 20, 18);
+      const thumbDelta = landmarks[4].x - landmarks[3].x;
+      const thumbExtended = handednessLabel === "Left" ? thumbDelta > 0.025 : thumbDelta < -0.025;
+      const openPalm = indexExtended && middleExtended && ringExtended && pinkyExtended && thumbExtended && pinch > 0.09;
+      const peaceSign = indexExtended && middleExtended && !ringExtended && !pinkyExtended && pinch > 0.08;
+      const pointDraw = indexExtended && !middleExtended && !ringExtended && !pinkyExtended && !openPalm && !peaceSign;
+      return { openPalm, peaceSign, pointDraw };
+    }
+
+    function consumeGestureHold() {
+      if (state.gestureCooldownFrames > 0) {
+        state.gestureCooldownFrames -= 1;
+        return false;
+      }
+      return true;
+    }
+
+    function triggerClearGesture() {
+      clearCanvas();
+      state.gestureCooldownFrames = 30;
+      overlayInfo.textContent = "Canvas cleared with open-palm gesture. Raise your hand again when you're ready to keep drawing.";
+    }
+
+    function toggleEraserGesture() {
+      state.eraserMode = !state.eraserMode;
+      state.gestureCooldownFrames = 20;
+      resetStroke();
+      overlayInfo.textContent = state.eraserMode
+        ? "Eraser mode enabled with peace sign. Point with your index finger to erase."
+        : "Eraser mode disabled. Point with your index finger to draw with the active brush color.";
+    }
+
+    function drawPaletteOverlay(items, hoveredIndex) {
+      guideCtx.save();
+      guideCtx.fillStyle = "rgba(7, 12, 18, 0.58)";
+      const first = items[0];
+      const last = items[items.length - 1];
+      const width = last.x + last.size - first.x;
+      guideCtx.beginPath();
+      guideCtx.roundRect(first.x - 16, first.y - 14, width + 32, first.size + 28, 20);
+      guideCtx.fill();
+
+      items.forEach((item, index) => {
+        const isActive = state.color === item.color;
+        const isHovered = hoveredIndex === index;
+        guideCtx.save();
+        guideCtx.beginPath();
+        guideCtx.roundRect(item.x, item.y, item.size, item.size, 12);
+        guideCtx.fillStyle = item.color;
+        guideCtx.fill();
+        guideCtx.lineWidth = isActive ? 3 : 2;
+        guideCtx.strokeStyle = isHovered ? "#ffffff" : "rgba(255,255,255,0.45)";
+        guideCtx.stroke();
+        if (isHovered) {
+          guideCtx.beginPath();
+          guideCtx.roundRect(item.x - 4, item.y - 4, item.size + 8, item.size + 8, 14);
+          guideCtx.lineWidth = 2;
+          guideCtx.strokeStyle = "rgba(255,255,255,0.9)";
+          guideCtx.stroke();
+        }
+        guideCtx.restore();
+      });
+      guideCtx.restore();
+    }
+
+    function drawGuide(results, fingerTip, thumbTip, pinch, hoveredPaletteIndex = -1) {
+      guideCtx.clearRect(0, 0, guideCanvas.clientWidth, guideCanvas.clientHeight);
+      if (!results || !results.multiHandLandmarks || !results.multiHandLandmarks.length) return;
+
+      for (const landmarks of results.multiHandLandmarks) {
+        drawConnectors(guideCtx, landmarks, HAND_CONNECTIONS, {
+          color: "rgba(255,255,255,0.18)",
+          lineWidth: 2
+        });
+        drawLandmarks(guideCtx, landmarks, {
+          color: "rgba(255,255,255,0.45)",
+          lineWidth: 1,
+          radius: 2
+        });
+      }
+
+      drawPaletteOverlay(getPaletteLayout(), hoveredPaletteIndex);
+
+      const drawColor = state.isDrawingGesture ? state.color : "rgba(255,255,255,0.8)";
+      guideCtx.fillStyle = drawColor;
+      guideCtx.beginPath();
+      guideCtx.arc(fingerTip.x, fingerTip.y, state.brushSize + 4, 0, Math.PI * 2);
+      guideCtx.fill();
+
+      guideCtx.strokeStyle = state.isDrawingGesture ? state.color : "rgba(255,255,255,0.35)";
+      guideCtx.lineWidth = 3;
+      guideCtx.beginPath();
+      guideCtx.moveTo(fingerTip.x, fingerTip.y);
+      guideCtx.lineTo(thumbTip.x, thumbTip.y);
+      guideCtx.stroke();
+
+      const label = state.isDrawingGesture ? (state.eraserMode ? "ERASE" : "DRAW") : "MOVE";
+      guideCtx.font = "700 14px Georgia, serif";
+      guideCtx.fillStyle = "rgba(14,20,27,0.9)";
+      guideCtx.fillRect(fingerTip.x + 12, fingerTip.y - 34, 78, 24);
+      guideCtx.fillStyle = state.isDrawingGesture
+        ? (state.eraserMode ? "#f6ad55" : "#4fd1c5")
+        : "#f3f6f9";
+      guideCtx.fillText(label + " " + pinch.toFixed(3), fingerTip.x + 18, fingerTip.y - 17);
+    }
+
+    function updateGestureState(landmarks, handednessLabel, results) {
+      const finger = toCanvasPoint(landmarks[8].x, landmarks[8].y);
+      const thumb = toCanvasPoint(landmarks[4].x, landmarks[4].y);
+      const pinch = distance(landmarks[8], landmarks[4]);
+      const { openPalm, peaceSign, pointDraw } = getGestureFlags(landmarks, handednessLabel, pinch);
+      const { hitIndex: hoveredPaletteIndex } = findPaletteHit(finger);
+      const palettePinch = hoveredPaletteIndex >= 0 && pinch < state.pinchSelectThreshold;
+      const paletteHovering = hoveredPaletteIndex >= 0;
+
+      state.currentHandedness = handednessLabel;
+      handValue.textContent = handednessLabel;
+      pinchValue.textContent = pinch.toFixed(3);
+      inputValue.textContent = "Camera";
+      state.hoverPaletteIndex = hoveredPaletteIndex;
+
+      if (state.manualMode) {
+        state.isDrawingGesture = false;
+        drawStateValue.textContent = "Tracking";
+        overlayInfo.textContent = "Camera is active in manual mode. Use the live preview for reference, and draw with mouse or touch on top of the canvas.";
+        drawGuide(results, finger, thumb, pinch, hoveredPaletteIndex);
+        resetStroke();
+        return;
+      }
+
+      if (palettePinch && !state.palettePinchLatched) {
+        setBrushColor(palette[hoveredPaletteIndex]);
+        state.palettePinchLatched = true;
+        state.eraserMode = false;
+        state.isDrawingGesture = false;
+        drawStateValue.textContent = "Color Selected";
+        overlayInfo.textContent = `Selected ${palette[hoveredPaletteIndex]} from the camera palette. Point with your index finger to draw.`;
+        resetStroke();
+        drawGuide(results, finger, thumb, pinch, hoveredPaletteIndex);
+        return;
+      }
+
+      if (!palettePinch) {
+        state.palettePinchLatched = false;
+      }
+
+      if (consumeGestureHold()) {
+        state.clearHoldFrames = openPalm ? state.clearHoldFrames + 1 : 0;
+        state.eraserHoldFrames = peaceSign ? state.eraserHoldFrames + 1 : 0;
+      } else {
+        state.clearHoldFrames = 0;
+        state.eraserHoldFrames = 0;
+      }
+
+      if (state.clearHoldFrames >= 24) {
+        state.clearHoldFrames = 0;
+        state.eraserHoldFrames = 0;
+        state.isDrawingGesture = false;
+        drawStateValue.textContent = "Cleared";
+        triggerClearGesture();
+        drawGuide(results, finger, thumb, pinch, hoveredPaletteIndex);
+        return;
+      }
+
+      if (state.eraserHoldFrames >= 12) {
+        state.clearHoldFrames = 0;
+        state.eraserHoldFrames = 0;
+        state.isDrawingGesture = false;
+        drawStateValue.textContent = state.eraserMode ? "Brush" : "Eraser";
+        toggleEraserGesture();
+        drawGuide(results, finger, thumb, pinch, hoveredPaletteIndex);
+        return;
+      }
+
+      const drawing = pointDraw && !paletteHovering;
+      state.isDrawingGesture = drawing;
+      drawStateValue.textContent = drawing
+        ? (state.eraserMode ? "Erasing" : "Drawing")
+        : (state.eraserMode ? "Eraser Ready" : "Paused");
+      if (paletteHovering) {
+        overlayInfo.textContent = palettePinch
+          ? `Selecting ${palette[hoveredPaletteIndex]} from the camera palette.`
+          : `Hover over a swatch and pinch to select ${palette[hoveredPaletteIndex]}.`;
+      } else if (openPalm) {
+        overlayInfo.textContent = `Open palm detected. Hold steady to clear the canvas (${Math.min(state.clearHoldFrames, 24)}/24).`;
+      } else if (peaceSign) {
+        overlayInfo.textContent = `Peace sign detected. Hold to toggle ${state.eraserMode ? "brush" : "eraser"} mode (${Math.min(state.eraserHoldFrames, 12)}/12).`;
+      } else if (drawing) {
+        overlayInfo.textContent = state.eraserMode
+          ? "Point detected. Your index finger is erasing the sketch."
+          : "Point detected. Your index finger is painting onto the canvas.";
+      } else {
+        overlayInfo.textContent = state.eraserMode
+          ? "Eraser is armed. Point with your index finger to erase, or hold a peace sign to switch back."
+          : "Hand tracked. Point with your index finger to draw, pinch on the palette to pick colors, hold a peace sign for eraser, or hold an open palm to clear.";
+      }
+
+      drawGuide(results, finger, thumb, pinch, hoveredPaletteIndex);
+
+      if (drawing) {
+        drawStroke(finger);
+      } else {
+        resetStroke();
+      }
+    }
+
+    async function ensureHands() {
+      if (state.hands) return state.hands;
+      if (!window.Hands) {
+        throw new Error("MediaPipe Hands did not load. Check your internet connection and reload.");
+      }
+
+      const hands = new Hands({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+      });
+
+      hands.setOptions({
+        maxNumHands: 1,
+        modelComplexity: 1,
+        minDetectionConfidence: 0.6,
+        minTrackingConfidence: 0.55
+      });
+
+      hands.onResults((results) => {
+        guideCtx.clearRect(0, 0, guideCanvas.clientWidth, guideCanvas.clientHeight);
+
+        if (results.multiHandLandmarks && results.multiHandLandmarks.length) {
+          const landmarks = results.multiHandLandmarks[0];
+          const handednessLabel = results.multiHandedness?.[0]?.label || "Hand";
+          updateGestureState(landmarks, handednessLabel, results);
+          setStatus("live", "Live camera tracking");
+        } else {
+          handValue.textContent = "None";
+          pinchValue.textContent = "-";
+          drawStateValue.textContent = state.manualMode ? "Manual" : "Paused";
+          overlayInfo.textContent = state.manualMode
+            ? "Camera is on, but no hand is detected. You can still draw with mouse or touch."
+            : "Looking for a hand. Raise one hand into frame and point with your index finger to draw.";
+          state.clearHoldFrames = 0;
+          state.eraserHoldFrames = 0;
+          state.palettePinchLatched = false;
+          resetStroke();
+        }
+      });
+
+      state.hands = hands;
+      return hands;
+    }
+
+    async function startCamera() {
+      try {
+        const hands = await ensureHands();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        state.cameraStream = stream;
+        await video.play();
+
+        if (!window.Camera) {
+          throw new Error("MediaPipe camera utilities did not load.");
+        }
+
+        if (state.cameraController) {
+          state.cameraController.stop();
+        }
+
+        state.cameraController = new Camera(video, {
+          onFrame: async () => {
+            await hands.send({ image: video });
+          },
+          width: 1280,
+          height: 720
+        });
+
+        await state.cameraController.start();
+        setStatus("live", "Camera running");
+        overlayInfo.textContent = state.manualMode
+          ? "Camera preview is live. Draw directly on the canvas with mouse or touch."
+          : "Camera preview is live. Point with your index finger to draw, pinch on the palette to pick colors, hold a peace sign for eraser, or hold an open palm to clear.";
+      } catch (error) {
+        console.error(error);
+        setStatus("demo", "Camera unavailable");
+        overlayInfo.textContent = "Camera start failed, so the canvas is staying in manual mode. You can still draw with mouse or touch.";
+        inputValue.textContent = "Mouse/Touch";
+        handValue.textContent = "Unavailable";
+        drawStateValue.textContent = "Manual";
+        alert(error.message || "Unable to start camera.");
+      }
+    }
+
+    function stopCamera() {
+      if (state.cameraController) {
+        state.cameraController.stop();
+        state.cameraController = null;
+      }
+
+      if (state.cameraStream) {
+        state.cameraStream.getTracks().forEach((track) => track.stop());
+        state.cameraStream = null;
+      }
+
+      video.srcObject = null;
+      guideCtx.clearRect(0, 0, guideCanvas.clientWidth, guideCanvas.clientHeight);
+      handValue.textContent = "None";
+      pinchValue.textContent = "-";
+      inputValue.textContent = "Mouse/Touch";
+      drawStateValue.textContent = "Paused";
+      state.clearHoldFrames = 0;
+      state.eraserHoldFrames = 0;
+      state.gestureCooldownFrames = 0;
+      state.palettePinchLatched = false;
+      setStatus("demo", "Camera stopped");
+      overlayInfo.textContent = "Camera is off. The canvas still supports mouse and touch drawing.";
+      resetStroke();
+    }
+
+    function clearCanvas() {
+      drawCtx.clearRect(0, 0, drawCanvas.clientWidth, drawCanvas.clientHeight);
+      guideCtx.clearRect(0, 0, guideCanvas.clientWidth, guideCanvas.clientHeight);
+      resetStroke();
+    }
+
+    function saveCanvas() {
+      const exportCanvas = document.createElement("canvas");
+      exportCanvas.width = drawCanvas.width;
+      exportCanvas.height = drawCanvas.height;
+      const exportCtx = exportCanvas.getContext("2d");
+      exportCtx.fillStyle = "#0e141b";
+      exportCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+      exportCtx.drawImage(drawCanvas, 0, 0);
+      const link = document.createElement("a");
+      link.href = exportCanvas.toDataURL("image/png");
+      link.download = "airdraw-sketch.png";
+      link.click();
+    }
+
+    function getRelativePointerPosition(event) {
+      const rect = drawCanvas.getBoundingClientRect();
+      return {
+        x: event.clientX - rect.left,
+        y: event.clientY - rect.top
+      };
+    }
+
+    function beginPointerDraw(event) {
+      state.pointerDown = true;
+      inputValue.textContent = "Mouse/Touch";
+      drawStateValue.textContent = "Drawing";
+      drawStroke(getRelativePointerPosition(event));
+    }
+
+    function movePointerDraw(event) {
+      if (!state.pointerDown) return;
+      drawStroke(getRelativePointerPosition(event));
+    }
+
+    function endPointerDraw() {
+      state.pointerDown = false;
+      if (inputValue.textContent === "Mouse/Touch") {
+        drawStateValue.textContent = "Paused";
+      }
+      resetStroke();
+    }
+
+    drawCanvas.addEventListener("pointerdown", (event) => {
+      drawCanvas.setPointerCapture(event.pointerId);
+      beginPointerDraw(event);
+    });
+    drawCanvas.addEventListener("pointermove", movePointerDraw);
+    drawCanvas.addEventListener("pointerup", endPointerDraw);
+    drawCanvas.addEventListener("pointercancel", endPointerDraw);
+    drawCanvas.addEventListener("pointerleave", () => {
+      if (!state.pointerDown) resetStroke();
+    });
+
+    startCameraBtn.addEventListener("click", startCamera);
+    stopCameraBtn.addEventListener("click", stopCamera);
+    clearBtn.addEventListener("click", clearCanvas);
+    saveBtn.addEventListener("click", saveCanvas);
+
+    modeAutoBtn.addEventListener("click", () => {
+      state.manualMode = false;
+      modeDescription.textContent = "Auto Gesture uses a pointing index finger to decide when drawing is active.";
+      setModeButtons();
+    });
+
+    modeManualBtn.addEventListener("click", () => {
+      state.manualMode = true;
+      modeDescription.textContent = "Manual Draw disables gesture painting so you can sketch directly with pointer input.";
+      drawStateValue.textContent = "Manual";
+      resetStroke();
+      setModeButtons();
+    });
+
+    toggleMirrorBtn.addEventListener("click", () => {
+      state.mirrored = !state.mirrored;
+      setModeButtons();
+    });
+
+    sizeInput.addEventListener("input", () => {
+      state.brushSize = Number(sizeInput.value);
+      sizeValue.textContent = `${state.brushSize} px`;
+    });
+
+    smoothInput.addEventListener("input", () => {
+      state.smoothing = Number(smoothInput.value);
+      smoothValue.textContent = state.smoothing.toFixed(2);
+    });
+
+    colorPicker.addEventListener("input", (event) => setBrushColor(event.target.value));
+
+    window.addEventListener("resize", resizeCanvases);
+    window.addEventListener("beforeunload", stopCamera);
+
+    renderSwatches();
+    resizeCanvases();
+    setModeButtons();
+    setStatus("demo", "Idle: camera not started");
+  </script>
+</body>
+</html>
